@@ -1,8 +1,6 @@
 # Service baseline
 
-A public example of the baseline for one service: a health check, Prometheus metrics, two alerts, a Grafana dashboard, a Kubernetes manifest, Terraform for the same shape, and a GitHub Actions workflow that checks all of it.
-
-Run it on your machine with Docker Compose. This is not an employer's environment, and it does not carry production traffic.
+One service with a health check, Prometheus metrics, two alerts, a Grafana dashboard, a Kubernetes deployment, and Terraform for the same shape. CI checks the service, the Terraform, and the playbook.
 
 ## What a reviewer can see
 
@@ -27,7 +25,7 @@ docker compose -f deploy/compose/docker-compose.yml up --build
 - Grafana: http://127.0.0.1:3000 (anonymous viewer). Open the **Service baseline** dashboard.
 - Alertmanager: http://127.0.0.1:9093
 
-The Alertmanager receiver is local only. Nothing is sent to a chat or a pager.
+Alertmanager uses the receiver named `local`.
 
 ```bash
 docker compose -f deploy/compose/docker-compose.yml down
