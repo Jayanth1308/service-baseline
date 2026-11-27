@@ -1,0 +1,25 @@
+groups:
+  - name: service-baseline
+    rules:
+      - alert: ServiceDown
+        expr: up{job="service-baseline"} == 0
+        for: 2m
+        labels:
+          severity: page
+        annotations:
+          summary: service-baseline is not being scraped
+          description: Prometheus has not scraped a healthy target for 2 minutes. Check the process, then the scrape target.
+
+      - alert: HighErrorRatio
+        expr: |
+          (
+            sum(rate(http_requests_total{job="service-baseline",status=~"5.."}[5m]))
+            /
+            sum(rate(http_requests_total{job="service-baseline"}[5m]))
+          ) > 0.05
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: Error ratio is above 5%
+          description: More than 5% of requests have been 5xx for 10 minutes.

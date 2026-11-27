@@ -1,0 +1,11 @@
+---
+- name: Run the baseline stack on this machine
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Start Prometheus, Grafana, Alertmanager, and the app
+      ansible.builtin.command:
+        cmd: docker compose up -d
+        chdir: "{{ playbook_dir }}/../deploy/compose"
+      changed_when: true
