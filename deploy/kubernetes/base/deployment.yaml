@@ -1,0 +1,106 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: service-baseline
+spec:
+  # No replicas field: the HorizontalPodAutoscaler owns the count, and a re-apply
+  # must not reset it.
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app: service-baseline
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app: service-baseline
+      annotations:
+        # Vault Agent Injector adds an init container and a sidecar at admission.
+        # The init container renders the secret before the app starts; the sidecar
+        # re-renders it when it changes. The app only ever sees a file.
+        vault.hashicorp.com/agent-inject: "true"
+        vault.hashicorp.com/role: service-baseline
+        vault.hashicorp.com/agent-pre-populate: "true"
+        vault.hashicorp.com/agent-inject-secret-config.json: kv/data/service-baseline/config
+        vault.hashicorp.com/agent-inject-template-config.json: |
+          {{- with secret "kv/data/service-baseline/config" -}}
+          {{ .Data.data | toJSON }}
+          {{- end }}
+        vault.hashicorp.com/template-static-secret-render-interval: 1m
+        vault.hashicorp.com/agent-requests-cpu: 10m
+        vault.hashicorp.com/agent-requests-mem: 32Mi
+        vault.hashicorp.com/agent-limits-cpu: 100m
+        vault.hashicorp.com/agent-limits-mem: 64Mi
+    spec:
+      serviceAccountName: service-baseline
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: service-baseline
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: service-baseline
+      containers:
+        # One application container per pod. A failure, a deploy and a permission
+        # stay inside this service.
+        - name: app
+          image: ghcr.io/jayanth1308/service-baseline:0.2.0
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: CONFIG_FILE
+              value: /vault/secrets/config.json
+          ports:
+            - name: http
+              containerPort: 8080
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 2
+            failureThreshold: 15
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              # Give endpoints time to drop this pod before SIGTERM arrives.
+              exec:
+                command: ["sleep", "5"]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]

@@ -1,0 +1,10 @@
+# Node drains and cluster upgrades take at most one pod at a time.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: service-baseline
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: service-baseline

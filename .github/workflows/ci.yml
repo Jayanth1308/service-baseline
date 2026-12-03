@@ -2,37 +2,80 @@ name: ci
 
 on:
   push:
+    branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
-  check:
+  app:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-
-      - name: Test the service
+      - name: Service tests
         working-directory: app
-        run: python -m unittest test_server.py
+        run: python -m unittest test_server.py -v
 
+  manifests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install PyYAML==6.0.2
+      - name: Render the production overlay
+        run: kubectl kustomize deploy/kubernetes/overlays/prod > rendered.yaml
+      - name: Schema check
+        run: |
+          curl -sSL https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz | tar xz kubeconform
+          ./kubeconform -strict -summary rendered.yaml
+      - name: Policy tests (one container per pod, no secrets in the spec, restricted, PDB, HPA, default deny)
+        run: python -m unittest discover -s tests -v
+      - name: Misconfiguration scan
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: config
+          scan-ref: deploy/kubernetes
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+      - name: Prometheus rules
+        run: docker run --rm -v "$PWD/deploy/prometheus:/p" --entrypoint promtool prom/prometheus:v2.55.1 check rules /p/alerts.yml
+
+  terraform:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: "1.9.8"
-
-      - name: Validate Terraform
+      - name: Validate
         working-directory: terraform
         run: |
           terraform fmt -check
           terraform init -backend=false
           terraform validate
 
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: app/Dockerfile
+      - run: docker build -t service-baseline:ci app
+      - name: Image scan
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: service-baseline:ci
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
       - name: Syntax-check the playbook
         run: |
           python -m pip install --disable-pip-version-check ansible
           ansible-playbook --syntax-check ansible/deploy.yml
-
-      - name: Build the image
-        run: docker build -t service-baseline:ci app

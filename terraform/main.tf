@@ -1,94 +1,23 @@
+# Platform pieces for one service. The workload itself (Deployment, Service, PDB,
+# HPA, NetworkPolicy) lives in deploy/kubernetes and is applied with kustomize,
+# so there is one source of truth for each object.
+
 resource "kubernetes_namespace" "this" {
   metadata {
     name = var.namespace
-  }
-}
-
-resource "kubernetes_deployment" "app" {
-  metadata {
-    name      = "service-baseline"
-    namespace = kubernetes_namespace.this.metadata[0].name
     labels = {
-      app = "service-baseline"
-    }
-  }
-
-  spec {
-    replicas = var.replicas
-
-    selector {
-      match_labels = {
-        app = "service-baseline"
-      }
-    }
-
-    template {
-      metadata {
-        labels = {
-          app = "service-baseline"
-        }
-      }
-
-      spec {
-        container {
-          name  = "app"
-          image = var.image
-
-          port {
-            name           = "http"
-            container_port = 8080
-          }
-
-          readiness_probe {
-            http_get {
-              path = "/health"
-              port = "http"
-            }
-            period_seconds = 10
-          }
-
-          liveness_probe {
-            http_get {
-              path = "/health"
-              port = "http"
-            }
-            period_seconds = 20
-          }
-
-          resources {
-            requests = {
-              cpu    = "50m"
-              memory = "64Mi"
-            }
-            limits = {
-              cpu    = "200m"
-              memory = "128Mi"
-            }
-          }
-        }
-      }
+      "pod-security.kubernetes.io/enforce"         = "restricted"
+      "pod-security.kubernetes.io/enforce-version" = "latest"
+      "pod-security.kubernetes.io/warn"            = "restricted"
+      "pod-security.kubernetes.io/audit"           = "restricted"
     }
   }
 }
 
-resource "kubernetes_service" "app" {
+# The service's identity. No RBAC bindings: the token is only presented to Vault.
+resource "kubernetes_service_account" "app" {
   metadata {
-    name      = "service-baseline"
+    name      = var.service_name
     namespace = kubernetes_namespace.this.metadata[0].name
-    labels = {
-      app = "service-baseline"
-    }
-  }
-
-  spec {
-    selector = {
-      app = "service-baseline"
-    }
-
-    port {
-      name        = "http"
-      port        = 8080
-      target_port = "http"
-    }
   }
 }

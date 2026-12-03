@@ -23,3 +23,26 @@ groups:
         annotations:
           summary: Error ratio is above 5%
           description: More than 5% of requests have been 5xx for 10 minutes.
+
+      - alert: ConfigNotLoaded
+        expr: max by (instance) (config_loaded{job="service-baseline"}) == 0
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: A pod has no valid config and is not ready
+          description: >-
+            The secrets file from Vault Agent is missing or invalid, so the pod fails readiness.
+            Check the vault-agent-init and vault-agent container logs, then the Vault role and policy.
+          runbook: https://github.com/Jayanth1308/service-baseline#configbroken
+
+      - alert: SecretRotationRejected
+        expr: increase(config_loads_total{job="service-baseline",result="failure"}[15m]) > 0
+        labels:
+          severity: ticket
+        annotations:
+          summary: A rotated secret was rejected
+          description: >-
+            The new version of the config file failed validation. Pods keep serving with the last good
+            values, but the next restart will fail readiness. Fix the secret in Vault.
+          runbook: https://github.com/Jayanth1308/service-baseline#configbroken
