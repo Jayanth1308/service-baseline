@@ -1,0 +1,11 @@
+# One namespace per service. Pod Security Admission rejects anything that is not
+# "restricted" (root, privilege escalation, host access, extra capabilities).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: service-baseline
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted

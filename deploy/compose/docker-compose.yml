@@ -5,8 +5,14 @@ services:
     image: service-baseline:local
     ports:
       - "8080:8080"
+    # Stands in for Vault Agent: the same file at the same path. The values are fake.
+    volumes:
+      - ./dev-secrets/config.json:/vault/secrets/config.json:ro
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health')"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/ready')"]
       interval: 10s
       timeout: 3s
       retries: 3

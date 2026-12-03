@@ -1,0 +1,17 @@
+# Production: the image is pinned by digest, which the release workflow sets with
+#   kustomize edit set image ghcr.io/jayanth1308/service-baseline@sha256:...
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+images:
+  - name: ghcr.io/jayanth1308/service-baseline
+    newTag: 0.2.0
+patches:
+  - target:
+      kind: HorizontalPodAutoscaler
+      name: service-baseline
+    patch: |
+      - op: replace
+        path: /spec/minReplicas
+        value: 3
